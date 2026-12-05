@@ -53,8 +53,8 @@ qq_unif <- function(p, main) {
 ```
 
 ## Figure 1
-### a) A simulated dataset from 1
 
+### a) A simulated dataset from 1
 
 ```{r}
 # Dataset
@@ -73,10 +73,10 @@ points(means1, pch = 17, cex = 2.2, col = "black")
 ## b) QQ-plot distribution vs Wald
 
 ```{r}
+pr  <- sample(K, 2)
 fig1_run <- function() {
   x   <- gen_data()
   lab <- cutree(hclust(dist(x), method = link), k = K)
-  pr  <- sample(K, 2)
   wald_p(x, which(lab == pr[1]), which(lab == pr[2]))
 }
 p_fig1 <- replicate(B, fig1_run())
@@ -86,8 +86,8 @@ qq_unif(p_fig1, "(b) Wald test")
 ```
 
 ## Figure 2 : sample splitting + Wald
-### a) Data
 
+### a) Data
 
 ```{r}
 fig2_draw <- function() {
@@ -150,7 +150,6 @@ qq_unif(p_fig2, "(d) QQ plot")
 
 ```
 
-
 ## Taux d'erreur de type I observés (seuil 5 %)
 
 ```{r}
@@ -163,10 +162,10 @@ cat("Attendu pour un test valide : 0.050\n")
 
 ```
 
+## Figure 3
 
-## Figure 3 
+### Parametres et données
 
-### Parametres et données 
 ```{r}
 
 set.seed(2026)
@@ -194,6 +193,7 @@ legend("bottomright", bty = "n", pch = c(19, 19, 19, 4), col = c(col_A, col_B, c
 ```
 
 ### Clustering et choix de C1, C2
+
 ```{r}
 clust <- cutree(hclust(dist(x), method = "average"), k = K)
 table(vrai_groupe = grp, cluster = clust)    
@@ -213,6 +213,7 @@ text(x[41, 1], x[41, 2], "  obs. 41  ->  C2", pos = 4)
 ```
 
 ### Equation (14)
+
 ```{r}
 n1 <- length(C1); n2 <- length(C2)
 ecart <- colMeans(x[C1, , drop = FALSE]) - colMeans(x[C2, , drop = FALSE])
@@ -240,8 +241,6 @@ legend("bottomleft", bty = "n", pch = c(1, 19), col = c("grey70", "black"),
 
 ```
 
-
-
 #### verifications : x'(d) = x, et la distance entre moyennes vaut phi
 
 ```{r}
@@ -253,9 +252,8 @@ for (phi in c(0, d, 2 * d)) {
 }
 ```
 
-
-
 ### L'algorithme sort-il encore C1 et C2
+
 ```{r}
 est_cluster <- function(clust, G) {           # G est-il EXACTEMENT un cluster de clust ?
   k <- clust[G[1]]
@@ -268,9 +266,6 @@ dans_S <- function(phi) {
 
 dans_S(2)
 ```
-
-
-
 
 ### Les trois panneaux
 
@@ -295,3 +290,60 @@ dev.copy(png, "figure3_reproduction.png", width = 2100, height = 700, res = 140)
 dev.off()
 ```
 
+Simulations fidèles à celles de l'article
+
+```{r}
+B <- 2000
+mu <- 0 #moyenne a 0 pour se placer sous H0 et tester la capacité de la p valeur conditionnelle à
+#controler l'erreur de type 1
+n <- 450
+sigma <- 1
+q <- 10
+x1   <- gen_data(n, q, mu, sigma)
+head(x1)
+clust <- hclust(dist(x1)^2, method = "average")
+
+plot(as.dendrogram(clust), leaflab="none")
+
+groups <- cutree(tree = clust, 2) #on force la répartition en 2 clusters
+groups
+
+plot(x1, col = cols[groups], pch = 19, xlab = "Feature 1", ylab = "Feature 2",
+     main = "Données réparties en clusters")
+#sur cet exemple, pas forcément de différences de moyenne visibles dans les données
+```
+
+On effectue d'abord un test naïf de Wald sur 2000 jeux de données simulés à partir des mêmes paramètres, avec 3 clusters à chaque fois.
+
+```{r}
+K <- 2
+pr  <- sample(K, 2)
+wald <- replicate(B, fig1_run(n, q, mu, sigma))
+qq_unif(wald, "Wald naive test")
+```
+
+On implémente à présent la p-valeur conditionnelle.
+
+```{r}
+#on installe le package clusterpval
+library(devtools)
+library(clusterpval)
+```
+
+```{r}
+test_hier_clusters_exact(x1, link="average", K=2, k1=1, k2=2, hcl=clust)
+```
+
+On répète sur 2000 jeux de données en testant les moyennes de la paire de clusters.
+
+```{r}
+clustpval_run <- function(n, q, mu, sigma) {
+  x   <- gen_data(n, q, mu, sigma)
+  clust <- hclust(dist(x, method = "euclidian")^2, method = "average")
+  test_hier_clusters_exact(x, link="average", K=2, k1=1, k2=2, hcl=clust)$pval
+}
+fig_2 <- replicate(B, clustpval_run(n, q, mu, sigma))
+
+
+qq_unif(fig_2, "Conditional test")
+```
