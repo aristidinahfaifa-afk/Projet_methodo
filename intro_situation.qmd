@@ -73,13 +73,13 @@ points(means1, pch = 17, cex = 2.2, col = "black")
 ## b) QQ-plot distribution vs Wald
 
 ```{r}
-pr  <- sample(K, 2)
-fig1_run <- function(n, q, mu, sigma) {
+fig1_run <- function(n, q, mu, sigma, K) {
+  pr  <- sample(K, 2)
   x   <- gen_data(n, q, mu, sigma)
   lab <- cutree(hclust(dist(x), method = link), k = K)
   wald_p(x, which(lab == pr[1]), which(lab == pr[2]))
 }
-p_fig1 <- replicate(B, fig1_run(n, q, mu, sigma))
+p_fig1 <- replicate(B, fig1_run(n, q, mu, sigma, K))
 
 
 qq_unif(p_fig1, "(b) Wald test")
@@ -90,7 +90,7 @@ qq_unif(p_fig1, "(b) Wald test")
 ### a) Data
 
 ```{r}
-fig2_draw <- function(n, q , mu, sigma) {
+fig2_draw <- function(n, q , mu, sigma, K) {
   repeat {
     x    <- gen_data(n, q, mu, sigma)
     idx  <- sample(n, n_train)
@@ -105,16 +105,16 @@ fig2_draw <- function(n, q , mu, sigma) {
 }
 
 # a-c
-ex <- fig2_draw(n, q, mu, sigma)
+ex <- fig2_draw(n, q, mu, sigma, K)
 
 # d
 
-fig2_run <- function(n, q, mu, sigma) {
-  d  <- fig2_draw(n, q, mu, sigma)
+fig2_run <- function(n, q, mu, sigma, K) {
+  d  <- fig2_draw(n, q, mu, sigma, K)
   pr <- sample(K, 2)
   wald_p(d$xte, which(d$lte == pr[1]), which(d$lte == pr[2]))
 }
-p_fig2 <- replicate(B, fig2_run(n, q, mu, sigma))
+p_fig2 <- replicate(B, fig2_run(n, q, mu, sigma, K))
 
 lim <- range(rbind(ex$xtr, ex$xte))
 
@@ -317,8 +317,7 @@ On effectue d'abord un test naïf de Wald sur 2000 jeux de données simulés à 
 
 ```{r}
 K <- 2
-pr  <- sample(K, 2)
-wald <- replicate(B, fig1_run(n, q, mu, sigma))
+wald <- replicate(B, fig1_run(n, q, mu, sigma, K))
 qq_unif(wald, "Wald naive test")
 ```
 
@@ -337,12 +336,15 @@ test_hier_clusters_exact(x1, link="average", K=2, k1=1, k2=2, hcl=clust)
 On répète sur 2000 jeux de données en testant les moyennes de la paire de clusters.
 
 ```{r}
-clustpval_run <- function(n, q, mu, sigma) {
+K <- 2
+clustpval_run <- function(n, q, mu, sigma, K, estimated) {
+  pr  <- sample(K, 2)
   x   <- gen_data(n, q, mu, sigma)
   clust <- hclust(dist(x, method = "euclidian")^2, method = "average")
-  test_hier_clusters_exact(x, link="average", K=2, k1=1, k2=2, hcl=clust, sig=1)$pval
+  lab <- cutree(clust, k = K)
+  ifelse(estimated == TRUE, test_hier_clusters_exact(x, link="average", K, k1=pr[1], k2=pr[2], hcl=clust)$pval, test_hier_clusters_exact(x, link="average", K, k1=pr[1], k2=pr[2], hcl=clust, sig=sigma)$pval)
 }
-fig_2 <- replicate(B, clustpval_run(n, q, mu, sigma))
+fig_2 <- replicate(B, clustpval_run(n, q, mu, sigma, K, estimated = FALSE))
 
 qq_unif(fig_2, "Conditional test")
 ```
@@ -350,15 +352,14 @@ qq_unif(fig_2, "Conditional test")
 On simule plusieurs gaussiennes de moyennes différentes, de variance commune, afin d'obtenir des clusters bien séparés.
 
 ```{r}
-K <- 3
+nb_clusters <- 2
 q <- 10
-mu_clusters <- matrix(0, nrow = K, ncol = q)
+mu_clusters <- matrix(0, nrow = nb_clusters, ncol = q)
 mu_clusters[1, 1] <- 0
 mu_clusters[2, 1] <- 8
-mu_clusters[3, 1] <- 16
 
-n_k    <- c(10, 10, 10)               # taille de chaque cluster
-labels <- rep(1:K, times = n_k)       # vrai cluster de chaque observation
+n_k    <- c(40, 40)               # taille de chaque cluster
+labels <- rep(1:nb_clusters, times = n_k)       # vrai cluster de chaque observation
 n      <- sum(n_k)
 
 mu_mat <- mu_clusters[labels, , drop = FALSE]   # matrice n x q
@@ -366,11 +367,28 @@ mu_mat <- mu_clusters[labels, , drop = FALSE]   # matrice n x q
 
 ```{r}
 X <- gen_data(n, q, mu_mat, sigma)
+K <- 3
 clust <- hclust(dist(X)^2, method="average")
 plot(as.dendrogram(clust), leaflab="none")
-groups <- cutree(tree = clust, 3) #on force la répartition en 3 clusters
+groups <- cutree(tree = clust, K) #on force la répartition en 4 clusters
 groups
 
-plot(x1, col = cols[groups], pch = 19, xlab = "Feature 1", ylab = "Feature 2",
+plot(X, col = cols[groups], pch = 19, xlab = "Feature 1", ylab = "Feature 2",
      main = "Données réparties en clusters")
+```
+
+On répète 2000 fois, avec la vraie valeur de sigma.
+
+```{r}
+fig_2 <- replicate(B, clustpval_run(n, q, mu_mat, sigma, K, estimated = FALSE))
+
+qq_unif(fig_2, "Conditional test")
+```
+
+On répète 2000 fois, avec une valeur de sigma estimée.
+
+```{r}
+fig_2 <- replicate(B, clustpval_run(n, q, mu_mat, sigma, K, estimated = TRUE))
+
+qq_unif(fig_2, "Conditional test")
 ```
