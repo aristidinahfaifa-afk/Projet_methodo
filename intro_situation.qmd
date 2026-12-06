@@ -28,7 +28,7 @@ cols <- c("#006be6", "#b22400", "#1fe1ad")
 
 # Génération de X
 
-gen_data <- function() {
+gen_data <- function(n, q, mu, sigma) {
    matrix(rnorm(n * q, mean = mu , sd = sigma), nrow = n, ncol = q)
 }
 
@@ -58,7 +58,7 @@ qq_unif <- function(p, main) {
 
 ```{r}
 # Dataset
-x1   <- gen_data()
+x1   <- gen_data(n, q, mu, sigma)
 head(x1)
 clust <- cutree(hclust(dist(x1), method = link), k = K)
 means1 <- t(sapply(1:K, function(k) colMeans(x1[clust == k, , drop = FALSE])))
@@ -74,12 +74,12 @@ points(means1, pch = 17, cex = 2.2, col = "black")
 
 ```{r}
 pr  <- sample(K, 2)
-fig1_run <- function() {
-  x   <- gen_data()
+fig1_run <- function(n, q, mu, sigma) {
+  x   <- gen_data(n, q, mu, sigma)
   lab <- cutree(hclust(dist(x), method = link), k = K)
   wald_p(x, which(lab == pr[1]), which(lab == pr[2]))
 }
-p_fig1 <- replicate(B, fig1_run())
+p_fig1 <- replicate(B, fig1_run(n, q, mu, sigma))
 
 
 qq_unif(p_fig1, "(b) Wald test")
@@ -90,9 +90,9 @@ qq_unif(p_fig1, "(b) Wald test")
 ### a) Data
 
 ```{r}
-fig2_draw <- function() {
+fig2_draw <- function(n, q , mu, sigma) {
   repeat {
-    x    <- gen_data()
+    x    <- gen_data(n, q, mu, sigma)
     idx  <- sample(n, n_train)
     xtr  <- x[idx, , drop = FALSE]
     xte  <- x[-idx, , drop = FALSE]
@@ -105,16 +105,16 @@ fig2_draw <- function() {
 }
 
 # a-c
-ex <- fig2_draw()
+ex <- fig2_draw(n, q, mu, sigma)
 
 # d
 
-fig2_run <- function() {
-  d  <- fig2_draw()
+fig2_run <- function(n, q, mu, sigma) {
+  d  <- fig2_draw(n, q, mu, sigma)
   pr <- sample(K, 2)
   wald_p(d$xte, which(d$lte == pr[1]), which(d$lte == pr[2]))
 }
-p_fig2 <- replicate(B, fig2_run())
+p_fig2 <- replicate(B, fig2_run(n, q, mu, sigma))
 
 lim <- range(rbind(ex$xtr, ex$xte))
 
@@ -294,11 +294,11 @@ Simulations fidèles à celles de l'article
 
 ```{r}
 B <- 2000
-mu <- 0 #moyenne a 0 pour se placer sous H0 et tester la capacité de la p valeur conditionnelle à
+mu <- matrix(0, nrow = n, ncol = q) #moyenne a 0 pour se placer sous H0 et tester la capacité de la p valeur conditionnelle à
 #controler l'erreur de type 1
 n <- 450
 sigma <- 1
-q <- 10
+q <- 2
 x1   <- gen_data(n, q, mu, sigma)
 head(x1)
 clust <- hclust(dist(x1)^2, method = "average")
@@ -340,10 +340,37 @@ On répète sur 2000 jeux de données en testant les moyennes de la paire de clu
 clustpval_run <- function(n, q, mu, sigma) {
   x   <- gen_data(n, q, mu, sigma)
   clust <- hclust(dist(x, method = "euclidian")^2, method = "average")
-  test_hier_clusters_exact(x, link="average", K=2, k1=1, k2=2, hcl=clust)$pval
+  test_hier_clusters_exact(x, link="average", K=2, k1=1, k2=2, hcl=clust, sig=1)$pval
 }
 fig_2 <- replicate(B, clustpval_run(n, q, mu, sigma))
 
-
 qq_unif(fig_2, "Conditional test")
+```
+
+On simule plusieurs gaussiennes de moyennes différentes, de variance commune, afin d'obtenir des clusters bien séparés.
+
+```{r}
+K <- 3
+q <- 10
+mu_clusters <- matrix(0, nrow = K, ncol = q)
+mu_clusters[1, 1] <- 0
+mu_clusters[2, 1] <- 8
+mu_clusters[3, 1] <- 16
+
+n_k    <- c(10, 10, 10)               # taille de chaque cluster
+labels <- rep(1:K, times = n_k)       # vrai cluster de chaque observation
+n      <- sum(n_k)
+
+mu_mat <- mu_clusters[labels, , drop = FALSE]   # matrice n x q
+```
+
+```{r}
+X <- gen_data(n, q, mu_mat, sigma)
+clust <- hclust(dist(X)^2, method="average")
+plot(as.dendrogram(clust), leaflab="none")
+groups <- cutree(tree = clust, 3) #on force la répartition en 3 clusters
+groups
+
+plot(x1, col = cols[groups], pch = 19, xlab = "Feature 1", ylab = "Feature 2",
+     main = "Données réparties en clusters")
 ```
